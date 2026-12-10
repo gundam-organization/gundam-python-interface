@@ -23,7 +23,7 @@ class GundamRuntime:
     concrete GUNDAM engine instance. It keeps together the loader used to import
     the GUNDAM Python bindings, the runtime working directory, the GUNDAM
     configuration source, override files, data mode, thread count, and optional
-    random seed and dataset loading fraction.
+    random seed, dataset loading fraction, backend override, and analytic gradient setting.
 
     The runtime accepts a configuration file path relative to ``workDir``, an
     already-built JSON configuration string, or a GUNDAM ROOT output file.
@@ -75,6 +75,14 @@ class GundamRuntime:
         Optional fraction of entries to read from each dataset input tree,
         between 0 and 1 inclusive. Defaults to ``None``, which uses the
         GUNDAM configuration.
+    backend:
+        Backend to use for fitter initialization, such as ``"CPU"``, ``"CUDA"``,
+        or ``"MPS"``. Defaults to ``None``, which uses the GUNDAM configuration.
+        An explicit selection is checked against the loaded bindings and visible
+        hardware when the runtime is constructed.
+    enableGradient:
+        Enable or disable the fitter's analytic gradient. Defaults to ``None``,
+        which uses the GUNDAM configuration.
     """
 
     loader: GundamLoader
@@ -90,6 +98,8 @@ class GundamRuntime:
     dataType: str | None = None
     randomSeed: int | None = None
     loadDatasetFraction: float | None = None
+    backend: str | None = None
+    enableGradient: bool | None = None
     logRedirector: GundamLogRedirector = field(
         init=False,
         default_factory=GundamLogRedirector,
@@ -157,6 +167,19 @@ class GundamRuntime:
             raise ValueError(
                 "randomSeed must be provided for Toy data when loadDataHistograms is False"
             )
+
+        if self.enableGradient is not None and not isinstance(self.enableGradient, bool):
+            raise TypeError("enableGradient must be a bool or None")
+        if self.backend is not None:
+            if not isinstance(self.backend, str):
+                raise TypeError("backend must be a string or None")
+            self.backend = self.backend.strip().upper()
+            gundam = self.loader.importGundam()
+            checkBackend = getattr(gundam, "isBackendAvailable", None)
+            if checkBackend is None:
+                raise RuntimeError("The loaded GUNDAM bindings do not support backend overrides")
+            if not checkBackend(self.backend):
+                raise ValueError(f"GUNDAM backend {self.backend!r} is unavailable")
 
     def setQuiet(self, quiet: bool) -> None:
         """Mute native stdout during interface operations, keeping stderr visible.
@@ -252,6 +275,8 @@ class GundamRuntime:
             dataType=data.get("dataType"),
             randomSeed=data.get("randomSeed", data.get("seed")),
             loadDatasetFraction=data.get("loadDatasetFraction"),
+            backend=data.get("backend"),
+            enableGradient=data.get("enableGradient"),
             loader=GundamLoader.fromDict(
                 data.get("loader")
                 or (
@@ -290,6 +315,10 @@ class GundamRuntime:
             data["randomSeed"] = self.randomSeed
         if self.loadDatasetFraction is not None:
             data["loadDatasetFraction"] = self.loadDatasetFraction
+        if self.backend is not None:
+            data["backend"] = self.backend
+        if self.enableGradient is not None:
+            data["enableGradient"] = self.enableGradient
         if self.outputRootPath is not None:
             data["outputRootPath"] = str(self.outputRootPath)
         if not self.loadDataHistograms:
@@ -439,6 +468,13 @@ class GundamRuntime:
 
         for overridePath in self.absoluteOverridePaths:
             configBuilder.override(str(overridePath))
+        if self.backend is not None:
+            configBuilder.setBackendOverride(self.backend)
+        if self.enableGradient is not None:
+            setGradient = getattr(configBuilder, "setAnalyticGradientOverride", None)
+            if setGradient is None:
+                raise RuntimeError("The loaded GUNDAM bindings do not support gradient overrides")
+            setGradient(self.enableGradient)
         return configBuilder
 
     @staticmethod
