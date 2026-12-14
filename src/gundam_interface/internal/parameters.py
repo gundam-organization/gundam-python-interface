@@ -39,6 +39,16 @@ class ParameterView:
     def getValue(self) -> float:
         return float(self.handle.getParameterValue())
 
+    def getParameterLimits(self) -> tuple[float, float]:
+        """Return the lower and upper parameter limits in GUNDAM's convention."""
+        lower, upper = self.handle.getParameterLimits()
+        return float(lower), float(upper)
+
+    def getPhysicalLimits(self) -> tuple[float, float]:
+        """Return the lower and upper physical limits from the native bindings."""
+        lower, upper = self.handle.getPhysicalLimits()
+        return float(lower), float(upper)
+
     def getSummary(self) -> str:
         return str(self.handle.getSummary())
 

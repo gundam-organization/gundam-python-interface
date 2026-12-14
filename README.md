@@ -32,6 +32,19 @@ import gundam_interface
 print(gundam_interface.__version__)
 ```
 
+### Read parameter limits
+
+Use an initialized interface to read the lower and upper limits of a parameter.
+
+```python
+parameters = interface.getModel().getParametersManager().getActiveParameterList()
+for parameter in parameters:
+    lower, upper = parameter.getParameterLimits()
+    physical_lower, physical_upper = parameter.getPhysicalLimits()
+```
+
+Both methods require GUNDAM bindings that expose the corresponding limits.
+
 ### Plot dial response density
 
 Install the plotting dependency with `pip install 'gundam-interface[plot]'`.

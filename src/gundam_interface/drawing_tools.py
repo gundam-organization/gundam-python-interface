@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from math import isfinite
 from operator import index
 from typing import TYPE_CHECKING
@@ -94,7 +93,9 @@ class DrawingTools:
         dials = [allDials[i * len(allDials) // nSampled] for i in range(nSampled)]
         prior, stdDev = parameter.getPrior(), parameter.getStdDev()
         useSigma = isfinite(stdDev) and stdDev > 0
-        lower, upper = _getParameterBounds(parameter)
+        lower, upper = parameter.getParameterLimits()
+        lower = lower if isfinite(lower) else -np.inf
+        upper = upper if isfinite(upper) else np.inf
         if useSigma:
             lower = max(lower, prior + sigmaMin * stdDev)
             upper = min(upper, prior + sigmaMax * stdDev)
@@ -142,15 +143,6 @@ class DrawingTools:
         )
         fig.tight_layout()
         return fig, ax
-
-
-def _getParameterBounds(parameter: ParameterView) -> tuple[float, float]:
-    # The native Python binding exposes the parameter bounds in the summary.
-    bounds = re.search(r"bounds=\[([^,]+),\s*([^\]]+)\]", parameter.getSummary())
-    if bounds is None:
-        raise ValueError(f"Cannot read bounds for {parameter.getName()!r}")
-    lower, upper = map(float, bounds.groups())
-    return (lower if isfinite(lower) else -np.inf, upper if isfinite(upper) else np.inf)
 
 
 def _scanResponses(
